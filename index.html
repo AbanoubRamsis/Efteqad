@@ -140,7 +140,7 @@ function father(f){return(f.members&&f.members[0])||{n:"(بدون اسم)"}}
 function sub(name,key){
   db.collection(name).onSnapshot(function(s){
     S[key]=s.docs.map(function(d){var x=Object.assign({},d.data());x.id=d.id;return x});
-    if(key==="areas")S.areas.sort(function(a,b){return(a.order||999)-(b.order||999)});
+    if(key==="areas")S.areas.sort(function(a,b){return areaRank(a)-areaRank(b)});
     if(key==="areas"&&!S.areas.length&&!sub.seeded){sub.seeded=1;seedAreas()}
     loaded++;render();
   },function(e){$("app").innerHTML='<div class="card">تعذّر تحميل البيانات ('+esc(e&&e.code||"")+'). تأكد من الاتصال بالإنترنت ومن قواعد Firestore.</div>'});
@@ -154,7 +154,9 @@ window.startApp=async function(ad){
 function pickWho(){return new Promise(function(res){var d=document.createElement("div");d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px";
 d.innerHTML='<div class="card" style="width:100%;max-width:360px;margin:0"><div class="sec">مين حضرتك؟</div><p class="mut" style="margin:0 0 12px">بنسجل الزيارات باسمك. تقدر تغيّر ده بعدين من صفحة المناطق.</p><button class="btn" data-w="daniel" style="width:100%;margin-bottom:8px">أبونا دانييل</button><button class="btn" data-w="abakir" style="width:100%;margin-bottom:8px">أبونا أباكير</button><button class="btn s" data-w="servant" style="width:100%">خادم</button></div>';
 document.body.appendChild(d);d.querySelectorAll("[data-w]").forEach(function(b){b.onclick=function(){var w=b.dataset.w;try{localStorage.setItem("me",w)}catch(e){}d.remove();res(w)}})})}
-function seedAreas(){["شلقان","الحادثة","الخرقانية","الطريق","كوكاكولا","الشيمي","الحي الجديد","ورشة البلاط","شرارة"].forEach(function(n,i){db.set("areas","a"+(i+1),{name:n,order:i+1})})}
+var AREA_ORDER=["شلقان","كفر سليم","الحادثة","الخرقانية","الطريق","كوكاكولا","الشيمي","الحي الجديد","ورشة البلاط","شرارة"];
+function areaRank(a){var i=AREA_ORDER.map(nrm).indexOf(nrm(a.name));return i>-1?i:1000+(a.order||999)}
+function seedAreas(){AREA_ORDER.forEach(function(n,i){db.set("areas","a"+(i+1),{name:n,order:i+1})})}
 
 
 function render(){
