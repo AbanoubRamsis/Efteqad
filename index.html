@@ -66,13 +66,16 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(
 try{
   var app=initializeApp(CONFIG),auth=getAuth(app),fdb=getFirestore(app);
   var adapter={collection:function(n){return{onSnapshot:function(cb,err){return onSnapshot(collection(fdb,n),cb,err)},add:function(o){return addDoc(collection(fdb,n),o)},doc:function(id){return{update:function(o){return updateDoc(doc(fdb,n,id),o)},delete:function(){return deleteDoc(doc(fdb,n,id))}}}}},set:function(n,id,o){return setDoc(doc(fdb,n,id),o)}};
-  window.fbLogout=function(){signOut(auth)};
+  window.fbLogout=function(){try{localStorage.removeItem("pw")}catch(e){}signOut(auth)};
   var started=false;
   onAuthStateChanged(auth,function(u){window.__ar=1;
     if(u){lg.hidden=true;if(!started){started=true;window.startApp(adapter)}}
-    else{if(started)location.reload();lg.hidden=false}
+    else{if(started){location.reload();return}
+      var sp="";try{sp=localStorage.getItem("pw")||""}catch(e){}
+      if(sp&&!window.__try){window.__try=1;signInWithEmailAndPassword(auth,EMAIL,sp).catch(function(e){var c=e&&e.code||"",bad=/credential|password|user-not-found/.test(c);if(bad){try{localStorage.removeItem("pw")}catch(_){}}lg.hidden=false;if(!bad)msg.textContent="تعذّر الاتصال. تأكد من الإنترنت."})}
+      else lg.hidden=false}
   });
-  var go=async function(){var p=pw.value;if(!p)return;msg.textContent="";try{await signInWithEmailAndPassword(auth,EMAIL,p)}catch(e){msg.textContent="كلمة السر غير صحيحة"}};
+  var go=async function(){var p=pw.value;if(!p)return;msg.textContent="";try{await signInWithEmailAndPassword(auth,EMAIL,p);try{localStorage.setItem("pw",p)}catch(_){}}catch(e){msg.textContent="كلمة السر غير صحيحة"}};
   document.getElementById("lgb").onclick=go;pw.onkeydown=function(e){if(e.key==="Enter")go()};
 }catch(e){window.__ar=1;lg.hidden=true;document.getElementById("app").innerHTML='<div class="card"><b>إعدادات Firebase ناقصة.</b><p class="mut">افتح ملف firebase-config.js واملا البيانات حسب التعليمات.</p></div>'}
 </script>
