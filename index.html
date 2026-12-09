@@ -180,13 +180,56 @@ function rHome(){
     return'<div class="card it row" data-a="'+a.id+'">'+av(a.name,1)+'<div class="grow"><b>'+esc(a.name)+'</b><div class="mut">'+n+' أسرة</div></div><span class="chev">‹</span></div>'}).join("");
   h+='<div class="card"><input id="na" placeholder="اسم منطقة جديدة"><button class="btn" id="adda">+ إضافة منطقة</button></div>';
   h+='<button class="btn s" id="imp" style="width:100%">استيراد من ملف Excel</button>';
+  h+='<button class="btn" id="exp" style="width:100%;margin-top:8px">⬇ تصدير كل البيانات إلى Excel</button>';
   h+='<div class="mut" style="text-align:center;margin-top:14px">أنت: '+({daniel:"أبونا دانييل",abakir:"أبونا أباكير"}[ME]||"خادم")+' • <a id="chw">تغيير</a> • <a id="lo">تسجيل خروج</a></div>';
   set(h);
   $("imp").onclick=function(){go({t:"import"})};
+  $("exp").onclick=exportXlsx;
   $("chw").onclick=async function(){try{localStorage.removeItem("me")}catch(e){}var m=await pickWho();ME=m;WHO=m==="servant"?"":m;render()};
   $("lo").onclick=function(){if(window.fbLogout)window.fbLogout()};
   on("[data-a]",function(e){go({t:"area",id:e.dataset.a})});
   $("adda").onclick=async function(){var v=$("na").value.trim();if(v)await db.collection("areas").add({name:v,order:S.areas.reduce(function(m,a){return Math.max(m,a.order||0)},0)+1})};
+}
+/* ---------- تصدير Excel ---------- */
+function buildExportWb(){
+  var BY={daniel:"أبونا دانييل",abakir:"أبونا أباكير"};
+  function dstr(iso){var d=new Date(iso);if(isNaN(d))return"";return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+  var areaName=function(id){var a=S.areas.find(function(x){return x.id===id});return a?a.name:"بدون منطقة"};
+  var last={},cnt={};
+  S.visits.forEach(function(v){cnt[v.fam]=(cnt[v.fam]||0)+1;if(!last[v.fam]||v.date>last[v.fam])last[v.fam]=v.date});
+  var famRows=[["المنطقة","الاسم","التليفون","القرابة","ملاحظات الأسرة","آخر زيارة","عدد الزيارات"]],areaRows=[["المنطقة","عدد الأسر","عدد الأفراد"]];
+  var areas=S.areas.slice(),known={};areas.forEach(function(a){known[a.id]=1});
+  S.fams.forEach(function(f){if(!known[f.area]){known[f.area]=1;areas.push({id:f.area,name:"بدون منطقة"})}});
+  areas.forEach(function(a){
+    var fs=S.fams.filter(function(f){return f.area===a.id}).sort(function(x,y){return father(x).n.localeCompare(father(y).n,"ar")}),people=0;
+    fs.forEach(function(f){
+      var ms=(f.members&&f.members.length)?f.members:[{n:"(بدون اسم)",rel:"",ph:""}];
+      ms.forEach(function(m,i){people++;
+        famRows.push([a.name,m.n||"",m.ph?String(m.ph):"",m.rel||"",i===0?(f.notes||""):"",i===0?dstr(last[f.id]):"",i===0?(cnt[f.id]||0):""])})});
+    areaRows.push([a.name,fs.length,people])});
+  var visRows=[["التاريخ","المنطقة","رب الأسرة","النوع","بواسطة"]];
+  S.visits.filter(function(v){return fam(v.fam)}).sort(function(a,b){return a.date<b.date?1:-1}).forEach(function(v){
+    visRows.push([dstr(v.date),areaName(fam(v.fam).area),father(fam(v.fam)).n,v.type==="phone"?"تليفونيًا":"زيارة",BY[v.by]||"خادم"])});
+  var wb=XLSX.utils.book_new();
+  [["الأسر",famRows,[16,36,16,12,40,14,14]],["الزيارات",visRows,[14,16,36,12,16]],["المناطق",areaRows,[18,12,12]]].forEach(function(x){
+    var ws=XLSX.utils.aoa_to_sheet(x[1]);ws["!cols"]=x[2].map(function(w){return{wch:w}});
+    if(x[0]==="الأسر")Object.keys(ws).forEach(function(k){if(/^C\d+$/.test(k)&&ws[k].t==="s")ws[k].z="@"});
+    XLSX.utils.book_append_sheet(wb,ws,x[0])});
+  wb.Workbook={Views:[{RTL:true}]};
+  return wb;
+}
+function exportXlsx(){
+  if(typeof XLSX==="undefined"){tell("مكتبة Excel لسه ما اتحملتش. اتأكد من الإنترنت وجرب تاني.");return}
+  var d=new Date(),name="efteqad-"+d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)+".xlsx";
+  try{
+    var buf=XLSX.write(buildExportWb(),{type:"array",bookType:"xlsx"});
+    var type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",blob=new Blob([buf],{type:type});
+    var file=null;try{file=new File([blob],name,{type:type})}catch(e){}
+    if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+      navigator.share({files:[file],title:name}).catch(function(e){if(e&&e.name!=="AbortError")dl()});return}
+    dl();
+    function dl(){var u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000)}
+  }catch(e){tell("حصل خطأ أثناء التصدير: "+(e&&e.message||""))}
 }
 function rArea(){
   var a=S.areas.find(function(x){return x.id===V.id});if(!a)return go({t:"home"},false);
