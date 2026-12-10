@@ -341,11 +341,13 @@ function rStats(){
 
 
 /* ---------- استيراد Excel ---------- */
+var IMPST="";
+function impSt(t){IMPST=t;var e=document.getElementById("st");if(e)e.innerHTML=t}
 function rImport(){
   title("استيراد من Excel");
-  set('<div class="card"><p>الأعمدة المطلوبة في الصف الأول: <b>المنطقة</b> - <b>الاسم</b> - <b>التليفون</b> - <b>القرابة</b> (اختياري).</p><p class="mut">أي صف قرابته فاضية أو "أب" يبدأ أسرة جديدة، والصفوف اللي بعده (أم، ابن، ...) تتضاف لنفس الأسرة. استورد الملف مرة واحدة بس.</p><input type="file" id="fl" accept=".xlsx,.xls,.csv"><div id="st" class="mut"></div></div>');
+  set('<div class="card"><p>الأعمدة المطلوبة في الصف الأول: <b>المنطقة</b> - <b>الاسم</b> - <b>التليفون</b> - <b>القرابة</b> (اختياري).</p><p class="mut">أي صف قرابته فاضية أو "أب" يبدأ أسرة جديدة، والصفوف اللي بعده (أم، ابن، ...) تتضاف لنفس الأسرة. تقدر تستورد ملف فيه أسر قديمة وجديدة: الأسرة الموجودة بالفعل (نفس المنطقة ونفس اسم رب الأسرة أو رقمه) بتتخطى، والأسر الجديدة بس بتتضاف.</p><input type="file" id="fl" accept=".xlsx,.xls,.csv"><div id="st" class="mut">'+IMPST+'</div></div><button class="btn" id="wipe" style="width:100%;margin-top:18px;background:#b3261e;border-color:#b3261e">🗑 مسح كل الأسر والزيارات</button>');
   $("fl").onchange=async function(){
-    var f=this.files[0];if(!f)return;var st=$("st");
+    var f=this.files[0];if(!f)return;impSt("جاري قراءة الملف...");
     try{var wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
       var key=function(r,names){for(var k in r){if(names.some(function(n){return nrm(k).indexOf(nrm(n))>-1}))return String(r[k]).trim()}return""};
       var areas={};S.areas.forEach(function(a){areas[nrm(a.name)]=a.id});
@@ -354,15 +356,36 @@ function rImport(){
         if(!rel||nrm(rel)==="اب"||nrm(rel)==="الاب"){cur={area:ar,members:[]};groups.push(cur);rel="الأب"}
         if(!cur){cur={area:ar,members:[]};groups.push(cur)}
         cur.members.push({n:n,rel:rel,ph:ph})});
-      var i=0;
+      var pn=function(x){return nrm(x).replace(/\s+/g," ")};
+      var pd=function(x){var d=String(x||"").replace(/\D/g,"");return d.length>=10?d.slice(-10):""};
+      var exist=S.fams.slice();
+      var isDup=function(g,aid){var h=g.members[0],hn=pn(h.n),hp=pd(h.ph);
+        return exist.some(function(f){return f.area===aid&&(f.members||[]).some(function(m){return pn(m.n)===hn||(hp&&pd(m.ph)===hp)})})};
+      var added=[],skipped=0;
       for(var g of groups){
-        var k=nrm(g.area)||"x";if(!areas[k]){var nm=g.area||"بدون منطقة";var r=await db.collection("areas").add({name:nm,order:Object.keys(areas).length+1});areas[k]=r.id}
+        var k=nrm(g.area)||"x";
+        if(areas[k]&&isDup(g,areas[k])){skipped++;continue}
+        if(!areas[k]){var nm=g.area||"بدون منطقة";var r=await db.collection("areas").add({name:nm,order:Object.keys(areas).length+1});areas[k]=r.id}
         await db.collection("families").add({area:areas[k],members:g.members});
-        i++;st.textContent="تم استيراد "+i+" من "+groups.length+" أسرة..."}
-      st.textContent="تم! استوردنا "+groups.length+" أسرة ✓";
-    }catch(e){st.textContent="حصل خطأ في قراءة الملف: "+e.message}
+        added.push(g.members[0].n);
+        impSt("جاري الاستيراد... "+(added.length+skipped)+" من "+groups.length)}
+      impSt("تم ✓ أضفنا <b>"+added.length+"</b> أسرة جديدة، وتخطينا <b>"+skipped+"</b> أسرة موجودة بالفعل."+(added.length&&added.length<=40?"<br>الأسر الجديدة: "+added.map(esc).join("، "):""));
+    }catch(e){impSt("حصل خطأ في قراءة الملف: "+esc(e.message))}
+  };
+  $("wipe").onclick=async function(){
+    if(!S.fams.length&&!S.visits.length){await tell("مفيش أسر ولا زيارات عشان تتمسح.");return}
+    if(!await ask("هتمسح كل الأسر ("+S.fams.length+") وكل الزيارات ("+S.visits.length+") نهائيًا ومينفعش تتراجع. لو محتاج نسخة اعمل تصدير Excel الأول. تكمّل؟","كمّل"))return;
+    var t=await askT("للتأكيد اكتب كلمة: مسح","");
+    if(t===null||t.trim()!=="مسح"){await tell("اتلغى. ما اتمسحش حاجة.");return}
+    var fs=S.fams.slice(),vs=S.visits.slice(),n=0,tot=fs.length+vs.length;
+    try{
+      for(var f of fs){await db.collection("families").doc(f.id).delete();n++;impSt("جاري المسح... "+n+" من "+tot)}
+      for(var v of vs){await db.collection("visits").doc(v.id).delete();n++;impSt("جاري المسح... "+n+" من "+tot)}
+      impSt("تم مسح كل الأسر والزيارات ✓ تقدر تستورد ملف Excel دلوقتي.");
+    }catch(e){impSt("حصل خطأ أثناء المسح: "+esc(e&&e.message||""))}
   };
 }
+
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </body>
