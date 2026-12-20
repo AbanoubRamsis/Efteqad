@@ -131,6 +131,8 @@ document.body.appendChild(d);var N=d.querySelector("#fN"),P=d.querySelector("#fP
 d.querySelector("#fC").onclick=function(){pickC(P,N)};d.querySelector("#fX").onclick=function(){d.remove();res(null)};
 d.querySelector("#fS").onclick=function(){var n=N.value.trim();if(!n)return;d.remove();res({n:n,ph:P.value.trim()})};
 d.onclick=function(e){if(e.target===d){d.remove();res(null)}}})}
+var AORD=["شلقان","كفر سليم","الحادثة","الخرقانية","الطريق","كوكاكولا","الشيمي","الحي الجديد","ورشة البلاط","شرارة"].map(function(n){return nrm(n)});
+function areaKey(a){var i=AORD.indexOf(nrm(a.name));return i>-1?i:100+(a.order||0)}
 function fam(id){return S.fams.find(function(f){return f.id===id})}
 function lastVisit(fid){var m=null;S.visits.forEach(function(v){if(v.fam===fid&&(!m||v.date>m))m=v.date});return m}
 function days(d){return Math.floor((Date.now()-new Date(d).getTime())/864e5)}
@@ -140,7 +142,7 @@ function father(f){return(f.members&&f.members[0])||{n:"(بدون اسم)"}}
 function sub(name,key){
   db.collection(name).onSnapshot(function(s){
     S[key]=s.docs.map(function(d){var x=Object.assign({},d.data());x.id=d.id;return x});
-    if(key==="areas")S.areas.sort(function(a,b){return(a.order||999)-(b.order||999)});
+    if(key==="areas")S.areas.sort(function(a,b){return areaKey(a)-areaKey(b)||a.name.localeCompare(b.name,"ar")});
     if(key==="areas"&&!S.areas.length&&!sub.seeded){sub.seeded=1;seedAreas()}
     loaded++;render();
   },function(e){$("app").innerHTML='<div class="card">تعذّر تحميل البيانات ('+esc(e&&e.code||"")+'). تأكد من الاتصال بالإنترنت ومن قواعد Firestore.</div>'});
