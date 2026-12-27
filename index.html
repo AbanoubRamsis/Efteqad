@@ -390,7 +390,7 @@ var IMPST="";
 function impSt(t){IMPST=t;var e=document.getElementById("st");if(e)e.innerHTML=t}
 function rImport(){
   title("استيراد من Excel");
-  set('<div class="card"><p>الأعمدة المطلوبة في الصف الأول: <b>المنطقة</b> - <b>الاسم</b> - <b>التليفون</b> - <b>القرابة</b> (اختياري).</p><p class="mut">أي صف قرابته فاضية أو "أب" يبدأ أسرة جديدة، والصفوف اللي بعده (أم، ابن، ...) تتضاف لنفس الأسرة. تقدر تستورد ملف فيه أسر قديمة وجديدة: الأسرة الموجودة بالفعل (نفس المنطقة ونفس اسم رب الأسرة أو رقمه) بتتخطى، والأسر الجديدة بس بتتضاف. والأسر الموجودة بتتحدّث <b>القرابة بس</b> لو مكتوبة في الشيت (من غير ما الأسماء أو الأرقام تتغير).</p><input type="file" id="fl" accept=".xlsx,.xls,.csv"><div id="st" class="mut">'+IMPST+'</div></div>');
+  set('<div class="card"><p>الأعمدة المطلوبة في الصف الأول: <b>المنطقة</b> - <b>الاسم</b> - <b>التليفون</b> - <b>القرابة</b> (اختياري).</p><p class="mut">أي صف قرابته فاضية أو "أب" يبدأ أسرة جديدة، والصفوف اللي بعده (أم، ابن، ...) تتضاف لنفس الأسرة. تقدر تستورد ملف فيه أسر قديمة وجديدة: الأسرة الموجودة بالفعل (نفس المنطقة ونفس اسم رب الأسرة أو رقمه) بتتخطى، والأسر الجديدة بس بتتضاف.</p><input type="file" id="fl" accept=".xlsx,.xls,.csv"><div id="st" class="mut">'+IMPST+'</div></div>');
   $("fl").onchange=async function(){
     var f=this.files[0];if(!f)return;impSt("جاري قراءة الملف...");
     try{var wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
@@ -409,22 +409,16 @@ function rImport(){
       var exist=S.fams.slice();
       var findDup=function(g,aid){var h=g.members[0],hn=pn(h.n),hp=pd(h.ph);
         return exist.find(function(f){return f.area===aid&&(f.members||[]).some(function(m){return pn(m.n)===hn||(hp&&pd(m.ph)===hp)})})};
-      var added=[],skipped=0,updN=0,updF=0;
+      var added=[],skipped=0;
       for(var g of groups){
         var k=nrm(g.area)||"x";
         var ex=areas[k]&&findDup(g,areas[k]);
-        if(ex){skipped++;
-          var ms=(ex.members||[]).map(function(m){return Object.assign({},m)}),c=0;
-          g.members.forEach(function(sm,si){var want=canonRel(g.raw[si]);if(!want||want==="أخرى")return;
-            var mi=ms.findIndex(function(x){return pn(x.n)===pn(sm.n)});if(mi<0)return;
-            if(relOf(ms[mi],mi===0)!==want){ms[mi].rel=want;c++}});
-          if(c){await db.collection("families").doc(ex.id).update({members:ms});updN+=c;updF++}
-          continue}
+        if(ex){skipped++;continue}
         if(!areas[k]){var nm=g.area||"بدون منطقة";var r=await db.collection("areas").add({name:nm,order:Object.keys(areas).length+1});areas[k]=r.id}
         await db.collection("families").add({area:areas[k],members:g.members});
         added.push(g.members[0].n);
         impSt("جاري الاستيراد... "+(added.length+skipped)+" من "+groups.length)}
-      impSt("تم ✓ أضفنا <b>"+added.length+"</b> أسرة جديدة، وتخطينا <b>"+skipped+"</b> أسرة موجودة بالفعل."+(updN?"<br>وحدّثنا القرابة لـ <b>"+updN+"</b> فرد في <b>"+updF+"</b> أسرة.":"")+(added.length&&added.length<=40?"<br>الأسر الجديدة: "+added.map(esc).join("، "):""));
+      impSt("تم ✓ أضفنا <b>"+added.length+"</b> أسرة جديدة، وتخطينا <b>"+skipped+"</b> أسرة موجودة بالفعل."+(added.length&&added.length<=40?"<br>الأسر الجديدة: "+added.map(esc).join("، "):""));
     }catch(e){impSt("حصل خطأ في قراءة الملف: "+esc(e.message))}
   };
 }
