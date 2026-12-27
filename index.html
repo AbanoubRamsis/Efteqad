@@ -111,6 +111,7 @@ var WHO="",ME="";var S={areas:[],fams:[],visits:[]},V={t:"home"},db=null,hist=[]
 var IC={home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',visit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-4-7"/><path d="M9 11l3 3 8-9"/></svg>',stats:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>'};
 function av(n,g){return'<div class="av'+(g?" g":"")+'">'+esc(String(n||"?").trim().charAt(0))+"</div>"}
 var RELS=["الأم","الجد","الجدة","الابن","الابنة","الأب","أخرى"],SORT=0,SN=["أبجديًا","أحدث زيارة","أقدم زيارة"];
+function relOf(m,head){var r=m&&m.rel;if(r&&r!=="فرد")return r;return head?"الأب":"أخرى"}
 var $=function(i){return document.getElementById(i)};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function nrm(s){return String(s||"").replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/[\u064B-\u0652]/g,"").trim().toLowerCase()}
@@ -128,7 +129,7 @@ function sortF(l){var m=SORT;return l.slice().sort(function(a,b){var la=lastVisi
   if(m===0)return al;if(m===1){if(la&&lb)return la<lb?1:la>lb?-1:al;return la?-1:lb?1:al}
   if(la&&lb)return la<lb?-1:la>lb?1:al;return la?1:lb?-1:al})}
 function editM(m,first){return new Promise(function(res){var d=document.createElement("div");d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px";
-var opts=["الأب"].concat(RELS.filter(function(r){return r!=="الأب"})).map(function(r){return"<option"+(r===m.rel?" selected":"")+">"+r+"</option>"}).join("");
+var opts=["الأب"].concat(RELS.filter(function(r){return r!=="الأب"})).map(function(r){return"<option"+(r===relOf(m,first)?" selected":"")+">"+r+"</option>"}).join("");
 d.innerHTML='<div class="card" style="width:100%;max-width:380px;margin:0"><div class="sec">تعديل البيانات</div><input id="eN" placeholder="الاسم" value="'+esc(m.n)+'"><select id="eR">'+opts+'</select><input id="eP" type="tel" placeholder="التليفون" value="'+esc(m.ph||"")+'"><button class="btn s" id="ePc" type="button" style="margin-bottom:10px">📇 من جهات الاتصال</button><div class="row"><button class="btn s" id="eC" style="flex:1">إلغاء</button><button class="btn" id="eS" style="flex:1">حفظ</button></div>'+(first?"":'<div class="row" style="margin-top:8px"><button class="btn s" id="eH" style="flex:1">جعله رب الأسرة</button><button class="btn d" id="eD" style="flex:1">حذف</button></div>')+"</div>";
 document.body.appendChild(d);
 function end(a){var r=a?{act:a,n:d.querySelector("#eN").value.trim(),rel:d.querySelector("#eR").value,ph:d.querySelector("#eP").value.trim()}:null;d.remove();res(r)}
@@ -210,21 +211,21 @@ function buildExportWb(){
   var areaName=function(id){var a=S.areas.find(function(x){return x.id===id});return a?a.name:"بدون منطقة"};
   var last={},cnt={};
   S.visits.forEach(function(v){cnt[v.fam]=(cnt[v.fam]||0)+1;if(!last[v.fam]||v.date>last[v.fam])last[v.fam]=v.date});
-  var famRows=[["المنطقة","الاسم","التليفون","القرابة","ملاحظات الأسرة","آخر زيارة","عدد الزيارات"]],areaRows=[["المنطقة","عدد الأسر","عدد الأفراد"]];
+  var famRows=[["المنطقة","الاسم","التليفون","القرابة","ملاحظات الأسرة","آخر زيارة","عدد الزيارات","كود الأسرة"]],fc=0,areaRows=[["المنطقة","عدد الأسر","عدد الأفراد"]];
   var areas=S.areas.slice(),known={};areas.forEach(function(a){known[a.id]=1});
   S.fams.forEach(function(f){if(!known[f.area]){known[f.area]=1;areas.push({id:f.area,name:"بدون منطقة"})}});
   areas.forEach(function(a){
     var fs=S.fams.filter(function(f){return f.area===a.id}).sort(function(x,y){return father(x).n.localeCompare(father(y).n,"ar")}),people=0;
-    fs.forEach(function(f){
+    fs.forEach(function(f){fc++;
       var ms=(f.members&&f.members.length)?f.members:[{n:"(بدون اسم)",rel:"",ph:""}];
       ms.forEach(function(m,i){people++;
-        famRows.push([a.name,m.n||"",m.ph?String(m.ph):"",m.rel||"",i===0?(f.notes||""):"",i===0?dstr(last[f.id]):"",i===0?(cnt[f.id]||0):""])})});
+        famRows.push([a.name,m.n||"",m.ph?String(m.ph):"",relOf(m,i===0),i===0?(f.notes||""):"",i===0?dstr(last[f.id]):"",i===0?(cnt[f.id]||0):"",fc])})});
     areaRows.push([a.name,fs.length,people])});
   var visRows=[["التاريخ","المنطقة","رب الأسرة","النوع","بواسطة"]];
   S.visits.filter(function(v){return fam(v.fam)}).sort(function(a,b){return a.date<b.date?1:-1}).forEach(function(v){
     visRows.push([dstr(v.date),areaName(fam(v.fam).area),father(fam(v.fam)).n,v.type==="phone"?"تليفونيًا":"زيارة",BY[v.by]||"خادم"])});
   var wb=XLSX.utils.book_new();
-  [["الأسر",famRows,[16,36,16,12,40,14,14]],["الزيارات",visRows,[14,16,36,12,16]],["المناطق",areaRows,[18,12,12]]].forEach(function(x){
+  [["الأسر",famRows,[16,36,16,12,40,14,14,12]],["الزيارات",visRows,[14,16,36,12,16]],["المناطق",areaRows,[18,12,12]]].forEach(function(x){
     var ws=XLSX.utils.aoa_to_sheet(x[1]);ws["!cols"]=x[2].map(function(w){return{wch:w}});
     if(x[0]==="الأسر")Object.keys(ws).forEach(function(k){if(/^C\d+$/.test(k)&&ws[k].t==="s")ws[k].z="@"});
     XLSX.utils.book_append_sheet(wb,ws,x[0])});
@@ -272,7 +273,7 @@ function rFam(){
   title("أسرة "+father(f).n);
   var area=S.areas.find(function(a){return a.id===f.area});
   var h='<div class="mut" style="margin-bottom:8px">'+esc(area?area.name:"")+"</div>";
-  h+=f.members.map(function(m,i){return'<div class="card row">'+av(m.n,i>0)+'<div class="grow"><b>'+esc(m.n)+'</b><span class="tag">'+esc(m.rel)+"</span>"+(m.ph?'<div><a href="tel:'+esc(m.ph)+'">'+esc(m.ph)+"</a></div>":"")+'</div><button class="btn s" data-e="'+i+'">✎</button></div>'}).join("");
+  h+=f.members.map(function(m,i){return'<div class="card row">'+av(m.n,i>0)+'<div class="grow"><b>'+esc(m.n)+'</b><span class="tag">'+esc(relOf(m,i===0))+"</span>"+(m.ph?'<div><a href="tel:'+esc(m.ph)+'">'+esc(m.ph)+"</a></div>":"")+'</div><button class="btn s" data-e="'+i+'">✎</button></div>'}).join("");
   h+='<div class="card"><div class="sec">إضافة فرد</div><input id="mn" placeholder="الاسم"><select id="mr">'+RELS.map(function(r){return"<option>"+r+"</option>"}).join("")+'</select><input id="mp" type="tel" placeholder="التليفون (اختياري)"><button class="btn s" id="mpc" type="button" style="margin-bottom:10px;margin-inline-end:8px">📇 من جهات الاتصال</button><button class="btn" id="addm">+ إضافة</button></div>';
   h+='<h2>ملاحظات الأسرة</h2><div class="card"><textarea id="fnt" rows="3" placeholder="ملاحظات عامة عن الأسرة...">'+esc(f.notes||"")+'</textarea><button class="btn s" id="sn">حفظ الملاحظات</button></div>';
   h+='<h2>الافتقاد</h2><div class="card"><label class="mut">تاريخ الافتقاد</label><input id="vd" type="date" value="'+today()+'" max="'+today()+'"><div class="row"><button class="btn ok" id="vis" style="flex:1">🏠 تسجيل زيارة</button><button class="btn" id="vph" style="flex:1">📞 افتقاد تليفوني</button></div></div>';
@@ -308,7 +309,7 @@ function rSearch(){
   function run(){var q=nrm($("q").value);V.q=$("q").value;if(!q){$("res").innerHTML='<div class="mut">اكتب اسم للبحث</div>';return}
     var out=[];S.fams.forEach(function(f){f.members.forEach(function(m){if(nrm(m.n).indexOf(q)>-1||(m.ph&&m.ph.indexOf(q)>-1))out.push([f,m])})});
     var ar=function(id){var a=S.areas.find(function(x){return x.id===id});return a?a.name:""};
-    $("res").innerHTML=out.length?out.slice(0,100).map(function(x){return'<div class="card it row" data-f="'+x[0].id+'">'+av(x[1].n)+'<div class="grow"><b>'+esc(x[1].n)+'</b><span class="tag">'+esc(x[1].rel)+'</span><div class="mut">أسرة '+esc(father(x[0]).n)+" • "+esc(ar(x[0].area))+'</div></div><span class="chev">‹</span></div>'}).join(""):'<div class="card mut">لا نتائج</div>';
+    $("res").innerHTML=out.length?out.slice(0,100).map(function(x){return'<div class="card it row" data-f="'+x[0].id+'">'+av(x[1].n)+'<div class="grow"><b>'+esc(x[1].n)+'</b><span class="tag">'+esc(relOf(x[1]))+'</span><div class="mut">أسرة '+esc(father(x[0]).n)+" • "+esc(ar(x[0].area))+'</div></div><span class="chev">‹</span></div>'}).join(""):'<div class="card mut">لا نتائج</div>';
     bindFam()}
   $("q").oninput=run;run();
 }
@@ -388,15 +389,18 @@ var IMPST="";
 function impSt(t){IMPST=t;var e=document.getElementById("st");if(e)e.innerHTML=t}
 function rImport(){
   title("استيراد من Excel");
-  set('<div class="card"><p>الأعمدة المطلوبة في الصف الأول: <b>المنطقة</b> - <b>الاسم</b> - <b>التليفون</b> - <b>القرابة</b> (اختياري).</p><p class="mut">أي صف قرابته فاضية أو "أب" يبدأ أسرة جديدة، والصفوف اللي بعده (أم، ابن، ...) تتضاف لنفس الأسرة. تقدر تستورد ملف فيه أسر قديمة وجديدة: الأسرة الموجودة بالفعل (نفس المنطقة ونفس اسم رب الأسرة أو رقمه) بتتخطى، والأسر الجديدة بس بتتضاف.</p><input type="file" id="fl" accept=".xlsx,.xls,.csv"><div id="st" class="mut">'+IMPST+'</div></div><button class="btn" id="wipe" style="width:100%;margin-top:18px;background:#b3261e;border-color:#b3261e">🗑 مسح كل الأسر والزيارات</button>');
+  set('<div class="card"><p>الأعمدة المطلوبة في الصف الأول: <b>المنطقة</b> - <b>الاسم</b> - <b>التليفون</b> - <b>القرابة</b> (اختياري).</p><p class="mut">أي صف قرابته فاضية أو "أب" يبدأ أسرة جديدة، والصفوف اللي بعده (أم، ابن، ...) تتضاف لنفس الأسرة. تقدر تستورد ملف فيه أسر قديمة وجديدة: الأسرة الموجودة بالفعل (نفس المنطقة ونفس اسم رب الأسرة أو رقمه) بتتخطى، والأسر الجديدة بس بتتضاف.</p><input type="file" id="fl" accept=".xlsx,.xls,.csv"><div id="st" class="mut">'+IMPST+'</div></div>');
   $("fl").onchange=async function(){
     var f=this.files[0];if(!f)return;impSt("جاري قراءة الملف...");
     try{var wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
       var key=function(r,names){for(var k in r){if(names.some(function(n){return nrm(k).indexOf(nrm(n))>-1}))return String(r[k]).trim()}return""};
       var areas={};S.areas.forEach(function(a){areas[nrm(a.name)]=a.id});
-      var groups=[],cur=null;
-      rows.forEach(function(r){var n=key(r,["الاسم","اسم"]);if(!n)return;var rel=key(r,["القرابه","صله"]),ar=key(r,["المنطقه"]),ph=key(r,["تليفون","موبايل","رقم","هاتف"]);
-        if(!rel||nrm(rel)==="اب"||nrm(rel)==="الاب"){cur={area:ar,members:[]};groups.push(cur);rel="الأب"}
+      var groups=[],cur=null,lastId=null;
+      rows.forEach(function(r){var n=key(r,["الاسم","اسم"]);if(!n)return;var rel=key(r,["القرابه","صله"]),ar=key(r,["المنطقه"]),ph=key(r,["تليفون","موبايل","رقم","هاتف"]),fid=key(r,["كود الاسره"]);
+        var start=fid?(!cur||fid!==lastId):(!rel||nrm(rel)==="اب"||nrm(rel)==="الاب");
+        if(fid)lastId=fid;
+        if(start){cur={area:ar,members:[]};groups.push(cur);if(!fid||!rel)rel="الأب"}
+        else if(!rel)rel="أخرى";
         if(!cur){cur={area:ar,members:[]};groups.push(cur)}
         cur.members.push({n:n,rel:rel,ph:ph})});
       var pn=function(x){return nrm(x).replace(/\s+/g," ")};
@@ -414,18 +418,6 @@ function rImport(){
         impSt("جاري الاستيراد... "+(added.length+skipped)+" من "+groups.length)}
       impSt("تم ✓ أضفنا <b>"+added.length+"</b> أسرة جديدة، وتخطينا <b>"+skipped+"</b> أسرة موجودة بالفعل."+(added.length&&added.length<=40?"<br>الأسر الجديدة: "+added.map(esc).join("، "):""));
     }catch(e){impSt("حصل خطأ في قراءة الملف: "+esc(e.message))}
-  };
-  $("wipe").onclick=async function(){
-    if(!S.fams.length&&!S.visits.length){await tell("مفيش أسر ولا زيارات عشان تتمسح.");return}
-    if(!await ask("هتمسح كل الأسر ("+S.fams.length+") وكل الزيارات ("+S.visits.length+") نهائيًا ومينفعش تتراجع. لو محتاج نسخة اعمل تصدير Excel الأول. تكمّل؟","كمّل"))return;
-    var t=await askT("للتأكيد اكتب كلمة: مسح","");
-    if(t===null||t.trim()!=="مسح"){await tell("اتلغى. ما اتمسحش حاجة.");return}
-    var fs=S.fams.slice(),vs=S.visits.slice(),n=0,tot=fs.length+vs.length;
-    try{
-      for(var f of fs){await db.collection("families").doc(f.id).delete();n++;impSt("جاري المسح... "+n+" من "+tot)}
-      for(var v of vs){await db.collection("visits").doc(v.id).delete();n++;impSt("جاري المسح... "+n+" من "+tot)}
-      impSt("تم مسح كل الأسر والزيارات ✓ تقدر تستورد ملف Excel دلوقتي.");
-    }catch(e){impSt("حصل خطأ أثناء المسح: "+esc(e&&e.message||""))}
   };
 }
 
