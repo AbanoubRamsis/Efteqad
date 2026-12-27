@@ -111,6 +111,7 @@ var WHO="",ME="";var S={areas:[],fams:[],visits:[]},V={t:"home"},db=null,hist=[]
 var IC={home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',visit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-4-7"/><path d="M9 11l3 3 8-9"/></svg>',stats:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>'};
 function av(n,g){return'<div class="av'+(g?" g":"")+'">'+esc(String(n||"?").trim().charAt(0))+"</div>"}
 var RELS=["الأم","الجد","الجدة","الابن","الابنة","الأب","أخرى"],SORT=0,SN=["أبجديًا","أحدث زيارة","أقدم زيارة"];
+function canonRel(x){var n=nrm(x),M={"ام":"الأم","الام":"الأم","اب":"الأب","الاب":"الأب","ابن":"الابن","الابن":"الابن","ابنه":"الابنة","الابنه":"الابنة","بنت":"الابنة","جد":"الجد","الجد":"الجد","جده":"الجدة","الجده":"الجدة","اخري":"أخرى","الاخري":"أخرى","فرد":"أخرى"};return M[n]||String(x||"").trim()}
 function relOf(m,head){var r=m&&m.rel;if(r&&r!=="فرد")return r;return head?"الأب":"أخرى"}
 var $=function(i){return document.getElementById(i)};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
@@ -129,7 +130,7 @@ function sortF(l){var m=SORT;return l.slice().sort(function(a,b){var la=lastVisi
   if(m===0)return al;if(m===1){if(la&&lb)return la<lb?1:la>lb?-1:al;return la?-1:lb?1:al}
   if(la&&lb)return la<lb?-1:la>lb?1:al;return la?1:lb?-1:al})}
 function editM(m,first){return new Promise(function(res){var d=document.createElement("div");d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px";
-var opts=["الأب"].concat(RELS.filter(function(r){return r!=="الأب"})).map(function(r){return"<option"+(r===relOf(m,first)?" selected":"")+">"+r+"</option>"}).join("");
+var L=["الأب"].concat(RELS.filter(function(r){return r!=="الأب"})),cr=relOf(m,first);if(L.indexOf(cr)<0)L.push(cr);var opts=L.map(function(r){return"<option"+(r===cr?" selected":"")+">"+esc(r)+"</option>"}).join("");
 d.innerHTML='<div class="card" style="width:100%;max-width:380px;margin:0"><div class="sec">تعديل البيانات</div><input id="eN" placeholder="الاسم" value="'+esc(m.n)+'"><select id="eR">'+opts+'</select><input id="eP" type="tel" placeholder="التليفون" value="'+esc(m.ph||"")+'"><button class="btn s" id="ePc" type="button" style="margin-bottom:10px">📇 من جهات الاتصال</button><div class="row"><button class="btn s" id="eC" style="flex:1">إلغاء</button><button class="btn" id="eS" style="flex:1">حفظ</button></div>'+(first?"":'<div class="row" style="margin-top:8px"><button class="btn s" id="eH" style="flex:1">جعله رب الأسرة</button><button class="btn d" id="eD" style="flex:1">حذف</button></div>')+"</div>";
 document.body.appendChild(d);
 function end(a){var r=a?{act:a,n:d.querySelector("#eN").value.trim(),rel:d.querySelector("#eR").value,ph:d.querySelector("#eP").value.trim()}:null;d.remove();res(r)}
@@ -389,34 +390,41 @@ var IMPST="";
 function impSt(t){IMPST=t;var e=document.getElementById("st");if(e)e.innerHTML=t}
 function rImport(){
   title("استيراد من Excel");
-  set('<div class="card"><p>الأعمدة المطلوبة في الصف الأول: <b>المنطقة</b> - <b>الاسم</b> - <b>التليفون</b> - <b>القرابة</b> (اختياري).</p><p class="mut">أي صف قرابته فاضية أو "أب" يبدأ أسرة جديدة، والصفوف اللي بعده (أم، ابن، ...) تتضاف لنفس الأسرة. تقدر تستورد ملف فيه أسر قديمة وجديدة: الأسرة الموجودة بالفعل (نفس المنطقة ونفس اسم رب الأسرة أو رقمه) بتتخطى، والأسر الجديدة بس بتتضاف.</p><input type="file" id="fl" accept=".xlsx,.xls,.csv"><div id="st" class="mut">'+IMPST+'</div></div>');
+  set('<div class="card"><p>الأعمدة المطلوبة في الصف الأول: <b>المنطقة</b> - <b>الاسم</b> - <b>التليفون</b> - <b>القرابة</b> (اختياري).</p><p class="mut">أي صف قرابته فاضية أو "أب" يبدأ أسرة جديدة، والصفوف اللي بعده (أم، ابن، ...) تتضاف لنفس الأسرة. تقدر تستورد ملف فيه أسر قديمة وجديدة: الأسرة الموجودة بالفعل (نفس المنطقة ونفس اسم رب الأسرة أو رقمه) بتتخطى، والأسر الجديدة بس بتتضاف. والأسر الموجودة بتتحدّث <b>القرابة بس</b> لو مكتوبة في الشيت (من غير ما الأسماء أو الأرقام تتغير).</p><input type="file" id="fl" accept=".xlsx,.xls,.csv"><div id="st" class="mut">'+IMPST+'</div></div>');
   $("fl").onchange=async function(){
     var f=this.files[0];if(!f)return;impSt("جاري قراءة الملف...");
     try{var wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
       var key=function(r,names){for(var k in r){if(names.some(function(n){return nrm(k).indexOf(nrm(n))>-1}))return String(r[k]).trim()}return""};
       var areas={};S.areas.forEach(function(a){areas[nrm(a.name)]=a.id});
       var groups=[],cur=null,lastId=null;
-      rows.forEach(function(r){var n=key(r,["الاسم","اسم"]);if(!n)return;var rel=key(r,["القرابه","صله"]),ar=key(r,["المنطقه"]),ph=key(r,["تليفون","موبايل","رقم","هاتف"]),fid=key(r,["كود الاسره"]);
+      rows.forEach(function(r){var n=key(r,["الاسم","اسم"]);if(!n)return;var rel=key(r,["القرابه","صله"]),raw0=rel,ar=key(r,["المنطقه"]),ph=key(r,["تليفون","موبايل","رقم","هاتف"]),fid=key(r,["كود الاسره"]);
         var start=fid?(!cur||fid!==lastId):(!rel||nrm(rel)==="اب"||nrm(rel)==="الاب");
         if(fid)lastId=fid;
-        if(start){cur={area:ar,members:[]};groups.push(cur);if(!fid||!rel)rel="الأب"}
+        if(start){cur={area:ar,members:[],raw:[]};groups.push(cur);if(!fid||!rel)rel="الأب"}
         else if(!rel)rel="أخرى";
-        if(!cur){cur={area:ar,members:[]};groups.push(cur)}
-        cur.members.push({n:n,rel:rel,ph:ph})});
+        if(!cur){cur={area:ar,members:[],raw:[]};groups.push(cur)}
+        cur.members.push({n:n,rel:canonRel(rel),ph:ph});cur.raw.push(raw0)});
       var pn=function(x){return nrm(x).replace(/\s+/g," ")};
       var pd=function(x){var d=String(x||"").replace(/\D/g,"");return d.length>=10?d.slice(-10):""};
       var exist=S.fams.slice();
-      var isDup=function(g,aid){var h=g.members[0],hn=pn(h.n),hp=pd(h.ph);
-        return exist.some(function(f){return f.area===aid&&(f.members||[]).some(function(m){return pn(m.n)===hn||(hp&&pd(m.ph)===hp)})})};
-      var added=[],skipped=0;
+      var findDup=function(g,aid){var h=g.members[0],hn=pn(h.n),hp=pd(h.ph);
+        return exist.find(function(f){return f.area===aid&&(f.members||[]).some(function(m){return pn(m.n)===hn||(hp&&pd(m.ph)===hp)})})};
+      var added=[],skipped=0,updN=0,updF=0;
       for(var g of groups){
         var k=nrm(g.area)||"x";
-        if(areas[k]&&isDup(g,areas[k])){skipped++;continue}
+        var ex=areas[k]&&findDup(g,areas[k]);
+        if(ex){skipped++;
+          var ms=(ex.members||[]).map(function(m){return Object.assign({},m)}),c=0;
+          g.members.forEach(function(sm,si){var want=canonRel(g.raw[si]);if(!want||want==="أخرى")return;
+            var mi=ms.findIndex(function(x){return pn(x.n)===pn(sm.n)});if(mi<0)return;
+            if(relOf(ms[mi],mi===0)!==want){ms[mi].rel=want;c++}});
+          if(c){await db.collection("families").doc(ex.id).update({members:ms});updN+=c;updF++}
+          continue}
         if(!areas[k]){var nm=g.area||"بدون منطقة";var r=await db.collection("areas").add({name:nm,order:Object.keys(areas).length+1});areas[k]=r.id}
         await db.collection("families").add({area:areas[k],members:g.members});
         added.push(g.members[0].n);
         impSt("جاري الاستيراد... "+(added.length+skipped)+" من "+groups.length)}
-      impSt("تم ✓ أضفنا <b>"+added.length+"</b> أسرة جديدة، وتخطينا <b>"+skipped+"</b> أسرة موجودة بالفعل."+(added.length&&added.length<=40?"<br>الأسر الجديدة: "+added.map(esc).join("، "):""));
+      impSt("تم ✓ أضفنا <b>"+added.length+"</b> أسرة جديدة، وتخطينا <b>"+skipped+"</b> أسرة موجودة بالفعل."+(updN?"<br>وحدّثنا القرابة لـ <b>"+updN+"</b> فرد في <b>"+updF+"</b> أسرة.":"")+(added.length&&added.length<=40?"<br>الأسر الجديدة: "+added.map(esc).join("، "):""));
     }catch(e){impSt("حصل خطأ في قراءة الملف: "+esc(e.message))}
   };
 }
